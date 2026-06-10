@@ -75,6 +75,7 @@ def push_programs(programs: list[CreditProgram]):
     existing_map = _build_dedup_map(ws)
 
     new_rows = []
+    new_programs = []
     updated = 0
 
     for program in programs:
@@ -89,6 +90,7 @@ def push_programs(programs: list[CreditProgram]):
         else:
             # QUEUE for batch insert
             new_rows.append(row_data)
+            new_programs.append(program)
             existing_map[key] = -1  # mark as handled to avoid dupes in same batch
 
     # Batch append new rows
@@ -97,6 +99,14 @@ def push_programs(programs: list[CreditProgram]):
 
     console.print(f"[bold green]✓ Sheets: {len(new_rows)} new rows inserted, {updated} updated[/bold green]")
     _apply_conditional_formatting(ws)
+
+    # Trigger email alerts for new programs
+    if new_programs:
+        try:
+            from utils.email_service import send_new_programs_alert
+            send_new_programs_alert(new_programs)
+        except Exception as email_err:
+            console.print(f"[bold red]Email alert failed gracefully: {email_err}[/bold red]")
 
 
 def push_news(news_items: list[dict]):
