@@ -102,13 +102,17 @@ def push_programs(programs: list[CreditProgram]):
 def push_news(news_items: list[dict]):
     """Push news items to the Recent News tab."""
     sheet_id = os.getenv("GOOGLE_SHEET_ID")
-    if not sheet_id or not news_items:
+    if not sheet_id:
         return
 
     client = _get_client()
     spreadsheet = client.open_by_key(sheet_id)
     ws = _get_or_create_sheet(spreadsheet, NEWS_TAB)
     _ensure_headers(ws, NEWS_HEADERS)
+
+    if not news_items:
+        console.print("[yellow]News tab: no news items to add[/yellow]")
+        return
 
     existing_urls = set()
     for row in ws.get_all_values()[1:]:
