@@ -10,6 +10,7 @@ from scrapers.scraper_seed import scrape as scrape_seed
 from scrapers.scraper_creditforstartups import scrape as scrape_creditforstartups
 from scrapers.scraper_trueup import scrape as scrape_trueup
 from scrapers.scraper_klymentiev import scrape as scrape_klymentiev
+from scrapers.scraper_startupcredits import scrape as scrape_startupcredits
 from scrapers.news_fetcher import fetch_all_news
 from sheets.sheets_manager import push_programs, push_news, log_run
 from utils.models import CreditProgram
@@ -43,6 +44,7 @@ def run_pipeline(dry_run: bool = False, json_output: bool = False) -> dict:
         ("creditforstartups.com", scrape_creditforstartups),
         ("trueup.io",             scrape_trueup),
         ("klymentiev.com",        scrape_klymentiev),
+        ("startupcredits.dev",    scrape_startupcredits),
     ]
 
     for name, scrape_fn in scrapers:
