@@ -1,6 +1,6 @@
 # ⚡ ArisX Startup Credits Scraper
 
-Automated scraper that aggregates **34+ startup credit programs** (AWS, Anthropic, Deepgram, OpenAI, Google Cloud, etc.) and pushes them to a Google Sheet with deduplication, a news feed, and a 24-hour scheduler.
+Automated scraper that aggregates **117+ startup credit programs** (AWS, Anthropic, Deepgram, OpenAI, Google Cloud, etc.) and pushes them to a Google Sheet using SQLite as a local source of truth, featuring a weighted priority scoring model, a news feed, a local FastAPI server, and a concurrent scheduler.
 
 ---
 
@@ -8,34 +8,49 @@ Automated scraper that aggregates **34+ startup credit programs** (AWS, Anthropi
 
 ```
 arisx-credits-scraper/
-├── run.py                          # Entry point (CLI + scheduler)
-├── pipeline.py                     # Core orchestrator
-├── requirements.txt
-├── Dockerfile
-├── docker-compose.yml
-├── .env.example
+├── run.py                          # Entry point (CLI + threaded scheduler + server)
+├── pipeline.py                     # Core orchestrator (scrapes -> DB -> Sheets)
+├── api.py                          # FastAPI Status & Programs server
+├── requirements.txt                # Dependencies (now includes SQLAlchemy, FastAPI, Uvicorn)
+├── Dockerfile                      # Builds python runner environment
+├── docker-compose.yml              # Runs concurrent --serve, exposes port, and mounts DB
+├── .env.example                    # Template environment configs
 │
-├── scrapers/
-│   ├── scraper_seed.py             # 34 verified programs (always runs, fallback)
+├── scrapers/                       # Scraper Modules
+│   ├── scraper_seed.py             # 34 verified baseline programs (fallback)
 │   ├── scraper_creditforstartups.py
 │   ├── scraper_trueup.py
 │   ├── scraper_klymentiev.py
-│   └── news_fetcher.py             # NewsAPI + RSS for freshness tab
+│   ├── scraper_startupcredits.py
+│   ├── scraper_guptadeepak.py
+│   └── news_fetcher.py             # News API & RSS news aggregator
 │
 ├── sheets/
-│   └── sheets_manager.py           # Auth, upsert, dedup, formatting
+│   └── sheets_manager.py           # Google Sheets auth, formatting, and batch updates
 │
 └── utils/
-    ├── models.py                   # CreditProgram dataclass
-    ├── http.py                     # Retry + rotating headers
-    └── notifier.py                 # Optional Slack alerts
+    ├── models.py                   # CreditProgram dataclass and sheets schema
+    ├── db.py                       # SQLAlchemy ORM model, engine, session, & upsert CRUD
+    ├── http.py                     # Retry policy & rotating User-Agent headers
+    ├── notifier.py                 # Optional Slack webhook alerts
+    └── email_service.py            # Local Ollama (Gemma) AI email notifier
 ```
+
+---
+
+## 🛠️ Technologies Used
+- **Backend & Scheduling**: Python, `schedule`
+- **Database**: SQLite & **SQLAlchemy (ORM)**
+- **API Server**: **FastAPI** & **Uvicorn**
+- **Scraping**: BeautifulSoup4, lxml, requests, httpx
+- **Notifications**: Slack Incoming Webhooks, AI-powered SMTP Emails via **Ollama (Gemma)**
+- **Cloud/Deployment**: Docker, Docker Compose
 
 ---
 
 ## 🚀 Quick Start (5 minutes)
 
-### 1. Clone and install
+### 1. Clone and Install
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/arisx-credits-scraper
@@ -45,92 +60,101 @@ pip install -r requirements.txt
 
 ### 2. Set up Google Sheets API
 
-1. Go to [console.cloud.google.com](https://console.cloud.google.com)
-2. Create a project → Enable **Google Sheets API** + **Google Drive API**
-3. Create a **Service Account** → Download the JSON key → save as `credentials.json` in project root
-4. Create a new Google Sheet → Copy the Sheet ID from the URL
-5. Share the sheet with the service account email (from the JSON file) as **Editor**
+1. Go to [console.cloud.google.com](https://console.cloud.google.com).
+2. Create a project and enable **Google Sheets API** + **Google Drive API**.
+3. Create a **Service Account** → Download the JSON key file → save it as `credentials.json` in the project root.
+4. Create a new Google Sheet → Copy the Sheet ID from the URL.
+5. Share the sheet with the service account email (found in the JSON file) as **Editor**.
 
-### 3. Configure environment
+### 3. Configure Environment
 
 ```bash
 cp .env.example .env
 # Edit .env:
 # GOOGLE_SERVICE_ACCOUNT_JSON=credentials.json
 # GOOGLE_SHEET_ID=your_sheet_id_here
+# SQLITE_DB_PATH=credits.db                (optional, local DB file path)
 # NEWS_API_KEY=your_key_from_newsapi.org  (optional, free tier)
 # SLACK_WEBHOOK_URL=...                   (optional)
 ```
 
-### 4. Run
+### 4. Run Modes
 
 ```bash
-# Run once immediately
-python run.py
+# Mode A: Run once immediately (writes to SQLite first, then mirrors SQLite to Sheets)
+python run.py --now
 
-# Preview without pushing to Sheets
+# Mode B: Run API Server + Scheduler together (concurrency via background thread)
+python run.py --serve          # starts server on http://localhost:8000 and runs scheduler
+python run.py --serve --port 8080   # starts server on custom port
+
+# Mode C: Running in Dry-Run (skips Sheets & SQLite writes)
 python run.py --dry-run
+python run.py --json           # returns output as JSON structure in console
 
-# Run on 24-hour schedule (keeps process alive)
-python run.py --schedule
-
-# Run every 6 hours
-python run.py --schedule --interval 6
+# Mode D: Run scheduler only (foreground blocking loop)
+python run.py --schedule --interval 24
 ```
 
-### 5. Run with Docker (optional)
+### 5. Running with Docker Compose (API + Scraper + Persistent Database)
 
+We have updated the Docker Compose file to mount the SQLite database file and expose the port for the API server:
 ```bash
 # Place credentials.json in project root, configure .env
-docker-compose up -d
+docker compose up -d
 ```
+The scraper runs on a schedule in the background, the SQLite database persists on your host disk as `credits.db`, and you can access the API on `http://localhost:8000`.
 
 ---
 
-## 📊 Google Sheet Output
+## 🎯 Features
 
-The script creates 3 tabs automatically:
+### ⚖️ Weighted Priority Score (0-100)
+Every program in SQLite and Google Sheets is scored and evaluated using a weighted model:
+1. **Credit Amount (50% weight)**: Numerical amount (e.g. `$100k+` gets 100 points, `$5k` gets 40 points).
+2. **VC Requirement (20% weight)**: Accessibility (Programs with `"No"` VC requirement get 100 points).
+3. **Validity (15% weight)**: Expiration duration (e.g. `>= 2 years` or `"lifetime"` gets 100 points).
+4. **Eligibility (15% weight)**: Restrictions (e.g. `"Any registered startup"` gets 100 points).
 
-| Tab | Contents |
-|-----|----------|
-| **Credits Tracker** | All programs: Provider, Program Name, Category, Credits, Validity, Eligibility, Requires VC?, Apply URL, Notes, Source |
-| **Recent News** | News/posts from last 7 days about startup credit programs |
-| **Run Log** | Timestamp + stats for every pipeline run |
+The score is inserted as the **third column** (between Program Name and Category) on the Google Sheets worksheet.
 
-### Deduplication Logic
-- Key = `provider::program_name` (lowercased)
-- If the key already exists in the sheet → **UPDATE** that row
-- If new → **INSERT** at the bottom
-- Guarantees the sheet stays clean across multiple daily runs
+### 🌐 FastAPI Status & Listing Server
+When running the server via `--serve`, you can query:
+- **`GET /status`**: Returns JSON details of the last scraper execution, total records, and details of the last new program:
+  ```json
+  {
+    "last_run": "2026-06-11T12:39:35",
+    "total_programs": 117,
+    "new_this_run": 2,
+    "last_new_program": "Groq Startup Program — $5,000"
+  }
+  ```
+- **`GET /programs`**: Returns a JSON list of all credit programs in the database, **sorted in descending order by Priority Score** (highest-value, most-accessible programs first).
+
+### 🗄️ Database as Source of Truth
+Instead of pushing raw memory scraper results, the scraper pipeline:
+1. Performs scraper queries and writes/updates database records in SQLite using SQLAlchemy.
+2. Performs case-insensitive uniqueness checks using `dedup_key` (derived from lowercased and stripped `provider` and `program_name`).
+3. Queries the complete list of master database records, ordered by priority score.
+4. Mirrors this master database list to Google Sheets.
 
 ---
 
-## 🔧 Adding a New Scraper
+## 📊 Google Sheet Columns
 
-Create `scrapers/scraper_yoursite.py`:
+The script synchronizes 11 columns in the **Credits Tracker** tab:
 
-```python
-from utils.models import CreditProgram
-from utils.http import fetch
-from bs4 import BeautifulSoup
-
-SOURCE = "yoursite.com"
-URL = "https://yoursite.com/startup-credits"
-
-def scrape() -> list[CreditProgram]:
-    html = fetch(URL)
-    if not html:
-        return []
-    soup = BeautifulSoup(html, "lxml")
-    # ... parse logic ...
-    return [CreditProgram(...)]
-```
-
-Then register it in `pipeline.py`:
-```python
-from scrapers.scraper_yoursite import scrape as scrape_yoursite
-scrapers.append(("yoursite.com", scrape_yoursite))
-```
+1. **Provider**
+2. **Program Name**
+3. **Priority Score** (NEW)
+4. **Category**
+5. **Credit Amount**
+6. **Validity**
+7. **Eligibility**
+8. **Requires VC?**
+9. **Apply URL**
+10. **Notes**
+11. **Source Site**
 
 ---
 
@@ -140,36 +164,9 @@ scrapers.append(("yoursite.com", scrape_yoursite))
 |----------|----------|-------------|
 | `GOOGLE_SERVICE_ACCOUNT_JSON` | ✅ Yes | Path to service account JSON key |
 | `GOOGLE_SHEET_ID` | ✅ Yes | Google Sheet ID from URL |
+| `SQLITE_DB_PATH` | Optional | Local database file name (default: `credits.db`) |
+| `OLLAMA_MODEL` | Optional | Local AI email model name (default: `gemma:e4b`) |
 | `NEWS_API_KEY` | Optional | Free key from newsapi.org |
-| `SLACK_WEBHOOK_URL` | Optional | Slack incoming webhook for alerts |
-| `REQUEST_DELAY_SECONDS` | Optional | Delay between requests (default: 2) |
-| `MAX_RETRIES` | Optional | HTTP retry count (default: 3) |
-
----
-
-## 🧠 Architecture Notes
-
-- **Seed data always runs first** — guarantees 34 verified programs even if all web scrapers fail
-- **Web scrapers override seed data** — live scraper results win on dedup (last-write-wins)
-- **Graceful failure** — each scraper is wrapped in try/except; one failing doesn't stop others
-- **Rate limiting** — rotating User-Agent headers + configurable delay between requests
-- **Scheduler** — uses `schedule` library; runs in foreground (use `nohup` or Docker for production)
-
----
-
-## 📈 Estimated Credit Value
-
-| Category | Min | Max |
-|----------|-----|-----|
-| ☁️ Cloud Infra | $6K | $750K |
-| 🤖 AI / LLM | $8.5K | $185K |
-| 🎙️ Voice / STT/TTS | $14K | $200K |
-| 🛠️ Dev Tools | $2K | $200K |
-| 🖥️ GPU / Hardware | $0 | $250K |
-| 🏦 Fintech / Misc | $5K | $110K |
-| **TOTAL** | **~$40K** | **~$1.7M** |
-
----
-
-## 🏗️ Built for ArisX
-Voice AI startup | Production at scale | Mumbai / Remote
+| `SLACK_WEBHOOK_URL` | Optional | Slack incoming webhook for notifications |
+| `REQUEST_DELAY_SECONDS` | Optional | Delay between HTTP scraping requests (default: 2) |
+| `MAX_RETRIES` | Optional | HTTP request retry limit (default: 3) |
