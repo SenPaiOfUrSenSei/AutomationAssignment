@@ -173,5 +173,14 @@ The script synchronizes 11 columns in the **Credits Tracker** tab:
 | `SMTP_PORT` | ✅ Yes | Port to host the SMTP (587 being the most common and preffered) |
 | `SMTP_USER` | ✅ Yes | Your email ID under which you made the app for SMTP |
 | `SMTP_PASSWORD` | ✅ Yes | Password from App Passwords in your google account settings... or any other|
+
+
+
+# Dedup verification
+<img width="925" height="1005" alt="Pasted image (3)" src="https://github.com/user-attachments/assets/73b2643f-5e68-4668-a0e4-ea427846c8e8" />
+<img width="935" height="1013" alt="Pasted image (2)" src="https://github.com/user-attachments/assets/2d976523-bd6d-42ac-b496-3d4a8318ef4b" />
+<img width="929" height="1000" alt="Pasted image" src="https://github.com/user-attachments/assets/4ab75efb-1ec8-413c-a3b3-5a17cdd08af4" />
+
+
 | `SMTP_FROM_EMAIL` | ✅ Yes | Email you want to send from |
 | `SMTP_TO_EMAIL` | ✅ Yes | Email you want to send to |
