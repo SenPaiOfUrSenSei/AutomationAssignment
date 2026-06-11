@@ -66,7 +66,7 @@ pip install -r requirements.txt
   4. Create a new Google Sheet → Copy the Sheet ID from the URL.
   5. Share the sheet with the service account email (found in the JSON file) as **Editor**.
 
-3. Configure Environment
+3. Configure Environment (Copy env.example)
 
 ```bash
 cp .env.example .env
