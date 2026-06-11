@@ -9,3 +9,4 @@ __pycache__/
 output.json
 .DS_Store
 *.db
+docs/
