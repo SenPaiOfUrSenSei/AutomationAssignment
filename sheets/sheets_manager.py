@@ -76,6 +76,7 @@ def push_programs(programs: list[CreditProgram]):
 
     new_rows = []
     new_programs = []
+    updates = []
     updated = 0
 
     for program in programs:
@@ -83,15 +84,22 @@ def push_programs(programs: list[CreditProgram]):
         row_data = program.to_row()
 
         if key in existing_map:
-            # UPDATE existing row
+            # Queue for batch update
             row_num = existing_map[key]
-            ws.update(f"A{row_num}", [row_data])
+            updates.append({
+                "range": f"A{row_num}:J{row_num}",
+                "values": [row_data]
+            })
             updated += 1
         else:
             # QUEUE for batch insert
             new_rows.append(row_data)
             new_programs.append(program)
             existing_map[key] = -1  # mark as handled to avoid dupes in same batch
+
+    # Perform batch update for existing rows
+    if updates:
+        ws.batch_update(updates, value_input_option="RAW")
 
     # Batch append new rows
     if new_rows:
