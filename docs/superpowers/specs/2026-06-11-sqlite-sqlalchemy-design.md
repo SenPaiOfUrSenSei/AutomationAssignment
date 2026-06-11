@@ -12,7 +12,7 @@ Add SQLite storage as a local database repository for scraped credits.
 
 ## 2. Architecture & Components
 
-We will introduce a new module `utils/db.py` to isolate database-specific concerns:
+We will update the existing module `utils/db.py` (which houses the engine and model definitions) to add the master list read operations and duck-typing capability:
 
 ```
 +-------------------------------------------------------------+
