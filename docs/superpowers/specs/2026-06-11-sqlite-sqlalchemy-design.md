@@ -1,12 +1,13 @@
 # SQLite and SQLAlchemy Integration Spec
 
-This specification outlines the architecture, database schema, transaction management, deduplication/upsert workflow, and testing strategies for integrating SQLite and SQLAlchemy into the scraper pipeline.
+This specification outlines the architecture, database schema, transaction management, deduplication/upsert workflow, and testing strategies for integrating SQLite and SQLAlchemy into the scraper pipeline as the single source of truth for the Google Sheets sync.
 
 ## 1. Goal
 Add SQLite storage as a local database repository for scraped credits.
 - Must keep all existing functionality (Google Sheets sync, news fetching, notifications) exactly as is.
 - Must support deduplication: when a credit program already exists, update its details; otherwise, append/insert a new record. Uniqueness is defined by the `dedup_key` (constructed from lowercased and stripped `provider` and `program_name`).
-- Must skip writes during `--dry-run` and `--json` runs.
+- Must use the SQLite database as the single source of truth: the pipeline writes newly scraped records to SQLite first, retrieves the full master list of records from SQLite, and mirrors that master list to Google Sheets.
+- Must skip database writes during `--dry-run` and `--json` runs.
 - Must allow setting the database file path via the `.env` file using the `SQLITE_DB_PATH` key, defaulting to `credits.db` in the project root.
 
 ## 2. Architecture & Components
@@ -16,13 +17,19 @@ We will introduce a new module `utils/db.py` to isolate database-specific concer
 ```
 +-------------------------------------------------------------+
 |                         pipeline.py                         |
-|   Coordinates scraping -> dedups -> writes to Sheets & DB   |
+|   Coordinates scraping -> dedups -> writes to SQLite        |
 +------------------------------+------------------------------+
                                |
                                v
 +-------------------------------------------------------------+
 |                          utils/db.py                        |
-|   Manages SQLAlchemy engine, session, model, & upsert logic |
+|   Manages database connection, models, & get/write helpers  |
++------------------------------+------------------------------+
+                               | (pulls master list)
+                               v
++-------------------------------------------------------------+
+|                     sheets/sheets_manager.py                |
+|   Mirrors SQLite master list to Google Sheets               |
 +-------------------------------------------------------------+
 ```
 
@@ -64,6 +71,21 @@ class CreditRecord(Base):
     notes = Column(String)
     source_site = Column(String)
 
+    def to_row(self) -> list:
+        """Format the database record into the list structure Google Sheets expects."""
+        return [
+            self.provider,
+            self.program_name,
+            self.category,
+            self.credit_amount,
+            self.validity,
+            self.eligibility,
+            self.requires_vc,
+            self.apply_url,
+            self.notes,
+            self.source_site,
+        ]
+
     def __repr__(self) -> str:
         return f"<CreditRecord(provider='{self.provider}', program_name='{self.program_name}')>"
 ```
@@ -75,6 +97,7 @@ Database connections and sessions are handled in `utils/db.py`:
 - **Path configuration**: Engine URL is configured via environment variable `SQLITE_DB_PATH`.
 - **Automatic table creation**: An `init_db()` helper checks and initializes tables if they are absent.
 - **Session context manager**: A `db_session()` context manager wraps DB sessions to ensure automatic commits on success and clean rollbacks on failure.
+- **Detached attribute access**: `SessionLocal` is configured with `expire_on_commit=False` so that retrieved database records can be safely read and processed by the Sheets manager after their session closes.
 
 ```python
 import os
@@ -86,7 +109,7 @@ DB_PATH = os.getenv("SQLITE_DB_PATH", "credits.db")
 DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
 
 def init_db():
     Base.metadata.create_all(engine)
@@ -104,9 +127,9 @@ def db_session():
         session.close()
 ```
 
-## 5. Deduplication and Upsert Logic
+## 5. Deduplication, Upsert, and Read Logic
 
-Deduplication will resolve records in bulk to minimize database round trips:
+The database CRUD functions will be defined in `utils/db.py`:
 
 ```python
 def push_programs_to_db(programs: list):
@@ -162,26 +185,39 @@ def push_programs_to_db(programs: list):
     from rich.console import Console
     console = Console()
     console.print(f"[bold green]✓ SQLite: {inserted_count} new rows inserted, {updated_count} updated[/bold green]")
+
+def get_all_programs_from_db() -> list[CreditRecord]:
+    """Fetch all credit records from the SQLite database."""
+    init_db()
+    with db_session() as session:
+        return session.query(CreditRecord).all()
 ```
 
 ## 6. Pipeline Integration
 
-In `pipeline.py`, we import and invoke `push_programs_to_db` within the database-writing (non-dry-run) block of `run_pipeline()`:
+In `pipeline.py`, we import and invoke both functions in the database-writing (non-dry-run) block of `run_pipeline()` to pull master records from SQLite and sync them to Google Sheets:
 
 ```python
     else:
-        push_programs(unique_programs)
+        # 1. Update/upsert SQLite database with scraped programs
         push_programs_to_db(unique_programs)
+        
+        # 2. Retrieve master records list from SQLite
+        db_programs = get_all_programs_from_db()
+        
+        # 3. Mirror master records to Google Sheets
+        push_programs(db_programs)
         push_news(news_items)
-        log_run(len(unique_programs), 0, 0, len(news_items))
+        log_run(len(db_programs), 0, 0, len(news_items))
 ```
 
 ## 7. Verification Plan
 
-We will create a test script `scratch/test_db.py` that executes the following test flow:
+We will create a temporary test script `scratch/test_flow.py` that executes the following test flow:
 1. Configures `SQLITE_DB_PATH` to `test_credits.db`.
-2. Runs `push_programs_to_db` with two mock `CreditProgram` instances. Checks that they are inserted and that `first_seen` and `last_updated` are set.
-3. Modifies one field and adds a third program. Runs `push_programs_to_db` again. Checks that there are 3 total records, the update applied correctly, and the new record inserted successfully.
-4. Cleans up `test_credits.db`.
+2. Runs `push_programs_to_db` with mock `CreditProgram` instances, then calls `get_all_programs_from_db()`.
+3. Verifies that calling `.to_row()` on the returned records yields the lists of values expected by the Google Sheets manager.
+4. Performs a dry-run invocation of `push_programs(db_programs)` (or using mock/local config) to ensure compatibility.
+5. Cleans up `test_credits.db` and the test script.
 
-We will also verify CLI integration by running `python run.py --dry-run` and ensuring the pipeline completes without database writes.
+We will also verify CLI integration by running `python run.py --now` and checking that both the database and the Google Sheets worksheet successfully update to contain the same 117 rows.
