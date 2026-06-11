@@ -4,7 +4,7 @@ Automated scraper that aggregates **117+ startup credit programs** (AWS, Anthrop
 
 ---
 
-## 📁 Project Structure
+# 📁 Project Structure
 
 ```
 arisx-credits-scraper/
@@ -38,19 +38,19 @@ arisx-credits-scraper/
 
 ---
 
-## 🛠️ Technologies Used
-- **Backend & Scheduling**: Python, `schedule`
-- **Database**: SQLite & **SQLAlchemy (ORM)**
-- **API Server**: **FastAPI** & **Uvicorn**
-- **Scraping**: BeautifulSoup4, lxml, requests, httpx
-- **Notifications**: Slack Incoming Webhooks, AI-powered SMTP Emails via **Ollama (Gemma)**
-- **Cloud/Deployment**: Docker, Docker Compose
+# 🛠️ Technologies Used
+- Backend & Scheduling: Python, `schedule`
+- Database: SQLite & SQLAlchemy (ORM)
+- API Server: FastAPI & Uvicorn
+- Scraping: BeautifulSoup4, lxml, requests, httpx
+- Notifications: Slack Incoming Webhooks, AI-powered SMTP Emails via **Ollama (Gemma)**
+- Cloud/Deployment: Docker, Docker Compose
 
 ---
 
-## 🚀 Quick Start (5 minutes)
+# 🚀 Quick Start (5 minutes)
 
-### 1. Clone and Install
+1. Clone and Install
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/arisx-credits-scraper
@@ -58,15 +58,15 @@ cd arisx-credits-scraper
 pip install -r requirements.txt
 ```
 
-### 2. Set up Google Sheets API
+2. Set up Google Sheets API
 
-1. Go to [console.cloud.google.com](https://console.cloud.google.com).
-2. Create a project and enable **Google Sheets API** + **Google Drive API**.
-3. Create a **Service Account** → Download the JSON key file → save it as `credentials.json` in the project root.
-4. Create a new Google Sheet → Copy the Sheet ID from the URL.
-5. Share the sheet with the service account email (found in the JSON file) as **Editor**.
+  1. Go to [console.cloud.google.com](https://console.cloud.google.com).
+  2. Create a project and enable **Google Sheets API** + **Google Drive API**.
+  3. Create a **Service Account** → Download the JSON key file → save it as `credentials.json` in the project root.
+  4. Create a new Google Sheet → Copy the Sheet ID from the URL.
+  5. Share the sheet with the service account email (found in the JSON file) as **Editor**.
 
-### 3. Configure Environment
+3. Configure Environment
 
 ```bash
 cp .env.example .env
@@ -78,7 +78,7 @@ cp .env.example .env
 # SLACK_WEBHOOK_URL=...                   (optional)
 ```
 
-### 4. Run Modes
+4. Run Modes
 
 ```bash
 # Mode A: Run once immediately (writes to SQLite first, then mirrors SQLite to Sheets)
@@ -96,7 +96,7 @@ python run.py --json           # returns output as JSON structure in console
 python run.py --schedule --interval 24
 ```
 
-### 5. Running with Docker Compose (API + Scraper + Persistent Database)
+5. Running with Docker Compose (API + Scraper + Persistent Database)
 
 We have updated the Docker Compose file to mount the SQLite database file and expose the port for the API server:
 ```bash
@@ -107,20 +107,20 @@ The scraper runs on a schedule in the background, the SQLite database persists o
 
 ---
 
-## 🎯 Features
+🎯 Features
 
-### ⚖️ Weighted Priority Score (0-100)
+# ⚖️ Weighted Priority Score (0-100)
 Every program in SQLite and Google Sheets is scored and evaluated using a weighted model:
-1. **Credit Amount (50% weight)**: Numerical amount (e.g. `$100k+` gets 100 points, `$5k` gets 40 points).
-2. **VC Requirement (20% weight)**: Accessibility (Programs with `"No"` VC requirement get 100 points).
-3. **Validity (15% weight)**: Expiration duration (e.g. `>= 2 years` or `"lifetime"` gets 100 points).
-4. **Eligibility (15% weight)**: Restrictions (e.g. `"Any registered startup"` gets 100 points).
+1. Credit Amount (50% weight): Numerical amount (e.g. `$100k+` gets 100 points, `$5k` gets 40 points).
+2. VC Requirement (20% weight): Accessibility (Programs with `"No"` VC requirement get 100 points).
+3. Validity (15% weight): Expiration duration (e.g. `>= 2 years` or `"lifetime"` gets 100 points).
+4. Eligibility (15% weight): Restrictions (e.g. `"Any registered startup"` gets 100 points).
 
 The score is inserted as the **third column** (between Program Name and Category) on the Google Sheets worksheet.
 
-### 🌐 FastAPI Status & Listing Server
+# 🌐 FastAPI Status & Listing Server
 When running the server via `--serve`, you can query:
-- **`GET /status`**: Returns JSON details of the last scraper execution, total records, and details of the last new program:
+- `GET /status`: Returns JSON details of the last scraper execution, total records, and details of the last new program:
   ```json
   {
     "last_run": "2026-06-11T12:39:35",
@@ -129,9 +129,9 @@ When running the server via `--serve`, you can query:
     "last_new_program": "Groq Startup Program — $5,000"
   }
   ```
-- **`GET /programs`**: Returns a JSON list of all credit programs in the database, **sorted in descending order by Priority Score** (highest-value, most-accessible programs first).
+- `GET /programs`: Returns a JSON list of all credit programs in the database, **sorted in descending order by Priority Score** (highest-value, most-accessible programs first).
 
-### 🗄️ Database as Source of Truth
+# 🗄️ Database as Source of Truth
 Instead of pushing raw memory scraper results, the scraper pipeline:
 1. Performs scraper queries and writes/updates database records in SQLite using SQLAlchemy.
 2. Performs case-insensitive uniqueness checks using `dedup_key` (derived from lowercased and stripped `provider` and `program_name`).
@@ -140,25 +140,25 @@ Instead of pushing raw memory scraper results, the scraper pipeline:
 
 ---
 
-## 📊 Google Sheet Columns
+# 📊 Google Sheet Columns
 
 The script synchronizes 11 columns in the **Credits Tracker** tab:
 
-1. **Provider**
-2. **Program Name**
-3. **Priority Score** (NEW)
-4. **Category**
-5. **Credit Amount**
-6. **Validity**
-7. **Eligibility**
-8. **Requires VC?**
-9. **Apply URL**
-10. **Notes**
-11. **Source Site**
+1. Provider
+2. Program Name
+3. Priority Score (NEW)
+4. Category
+5. Credit Amount
+6. Validity
+7. Eligibility
+8. Requires VC?
+9. Apply URL
+10. Notes
+11. Source Site
 
 ---
 
-## ⚙️ Environment Variables
+# ⚙️ Environment Variables
 
 | Variable | Required | Description |
 |----------|----------|-------------|
