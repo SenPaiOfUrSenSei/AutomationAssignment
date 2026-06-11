@@ -16,6 +16,7 @@ from scrapers.news_fetcher import fetch_all_news
 from sheets.sheets_manager import push_programs, push_news, log_run
 from utils.models import CreditProgram
 from utils.notifier import notify
+from utils.db import push_programs_to_db
 
 console = Console()
 
@@ -90,6 +91,7 @@ def run_pipeline(dry_run: bool = False, json_output: bool = False) -> dict:
         console.print(f"Would push {len(unique_programs)} programs + {len(news_items)} news items")
     else:
         push_programs(unique_programs)
+        push_programs_to_db(unique_programs)
         push_news(news_items)
         log_run(len(unique_programs), 0, 0, len(news_items))
 
