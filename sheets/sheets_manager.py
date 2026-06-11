@@ -87,7 +87,7 @@ def push_programs(programs: list[CreditProgram]):
             # Queue for batch update
             row_num = existing_map[key]
             updates.append({
-                "range": f"A{row_num}:J{row_num}",
+                "range": f"A{row_num}:K{row_num}",
                 "values": [row_data]
             })
             updated += 1
@@ -179,7 +179,7 @@ def _apply_conditional_formatting(ws: gspread.Worksheet):
     """Apply basic color formatting to category column."""
     try:
         # Color the header row
-        ws.format("A1:J1", {
+        ws.format("A1:K1", {
             "textFormat": {"bold": True, "foregroundColor": {"red": 1, "green": 1, "blue": 1}},
             "backgroundColor": {"red": 0.12, "green": 0.14, "blue": 0.20},
         })

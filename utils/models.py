@@ -34,7 +34,7 @@ class CreditProgram:
         ]
 
 SHEET_HEADERS = [
-    "Provider", "Program Name", "Category",
+    "Provider", "Program Name", "Priority Score", "Category",
     "Credit Amount", "Validity", "Eligibility",
     "Requires VC?", "Apply URL", "Notes", "Source Site"
 ]

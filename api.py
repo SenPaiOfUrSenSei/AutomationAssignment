@@ -37,6 +37,7 @@ def read_programs():
             "id": r.id,
             "provider": r.provider,
             "program_name": r.program_name,
+            "priority_score": r.priority_score,
             "category": r.category,
             "credit_amount": r.credit_amount,
             "validity": r.validity,

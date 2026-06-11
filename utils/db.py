@@ -1,4 +1,5 @@
 import os
+import re
 from datetime import date, datetime
 from contextlib import contextmanager
 from sqlalchemy import Column, Integer, String, Date, DateTime, create_engine
@@ -36,12 +37,14 @@ class CreditRecord(Base):
     requires_vc = Column(String)
     notes = Column(String)
     source_site = Column(String)
+    priority_score = Column(Integer, default=0, nullable=False)
 
     def to_row(self) -> list:
         """Format the database record into the list structure Google Sheets expects."""
         return [
             self.provider,
             self.program_name,
+            self.priority_score,
             self.category,
             self.credit_amount,
             self.validity,
@@ -92,6 +95,92 @@ def db_session():
     finally:
         session.close()
 
+def calculate_priority_score(
+    credit_amount: str | None,
+    requires_vc: str | None,
+    validity: str | None,
+    eligibility: str | None,
+) -> int:
+    """Calculate a priority score (0-100) using a weighted model."""
+    # 1. Credit Amount (50% weight)
+    amount_score = 10
+    if credit_amount:
+        # Find numbers
+        numbers = re.findall(r"\d[\d,]*", credit_amount)
+        max_val = 0
+        for num_str in numbers:
+            try:
+                val = int(num_str.replace(",", ""))
+                if val > max_val:
+                    max_val = val
+            except ValueError:
+                pass
+        if max_val >= 100000:
+            amount_score = 100
+        elif max_val >= 50000:
+            amount_score = 80
+        elif max_val >= 10000:
+            amount_score = 60
+        elif max_val >= 5000:
+            amount_score = 40
+        elif max_val >= 1000:
+            amount_score = 20
+        else:
+            amount_score = 10
+
+    # 2. VC Requirement (20% weight)
+    vc_score = 40
+    if requires_vc:
+        vc_clean = requires_vc.strip().lower()
+        if "no" in vc_clean:
+            vc_score = 100
+        elif "preferred" in vc_clean or "optional" in vc_clean:
+            vc_score = 60
+        elif "yes" in vc_clean:
+            vc_score = 20
+
+    # 3. Validity (15% weight)
+    val_score = 30
+    if validity:
+        val_clean = validity.strip().lower()
+        if any(
+            x in val_clean
+            for x in [
+                "2 years",
+                "24 months",
+                "lifetime",
+                "no expiry",
+                "no expiration",
+            ]
+        ):
+            val_score = 100
+        elif any(x in val_clean for x in ["1 year", "12 months", "18 months"]):
+            val_score = 80
+        elif any(x in val_clean for x in ["6 months", "6-12 months", "3 months"]):
+            val_score = 50
+
+    # 4. Eligibility (15% weight)
+    elig_score = 50
+    if eligibility:
+        elig_clean = eligibility.strip().lower()
+        if any(
+            x in elig_clean for x in ["any", "all", "open", "no restriction"]
+        ):
+            elig_score = 100
+        elif any(x in elig_clean for x in ["early", "seed", "accelerator"]):
+            elig_score = 70
+        elif any(
+            x in elig_clean
+            for x in ["vc", "backed", "funded", "paying", "customer"]
+        ):
+            elig_score = 30
+
+    return int(
+        (0.50 * amount_score)
+        + (0.20 * vc_score)
+        + (0.15 * val_score)
+        + (0.15 * elig_score)
+    )
 
 def push_programs_to_db(programs: list[CreditProgram]) -> tuple[int, str | None]:
     """Upsert all scraped programs into the SQLite database. Returns (inserted_count, last_inserted_program_str)."""
@@ -117,6 +206,12 @@ def push_programs_to_db(programs: list[CreditProgram]) -> tuple[int, str | None]
 
         for p in programs:
             key = p.dedup_key
+            score = calculate_priority_score(
+                credit_amount=p.credit_amount,
+                requires_vc=p.requires_vc,
+                validity=p.validity,
+                eligibility=p.eligibility,
+            )
             if key in existing_map:
                 # Update existing record
                 record = existing_map[key]
@@ -130,6 +225,7 @@ def push_programs_to_db(programs: list[CreditProgram]) -> tuple[int, str | None]
                 record.requires_vc = p.requires_vc
                 record.notes = p.notes
                 record.source_site = p.source_site
+                record.priority_score = score
                 updated_count += 1
             else:
                 # Insert new record
@@ -145,6 +241,7 @@ def push_programs_to_db(programs: list[CreditProgram]) -> tuple[int, str | None]
                     requires_vc=p.requires_vc,
                     notes=p.notes,
                     source_site=p.source_site,
+                    priority_score=score,
                 )
                 session.add(new_record)
                 inserted_count += 1
@@ -160,7 +257,7 @@ def get_all_programs_from_db() -> list[CreditRecord]:
     """Fetch all credit records from the SQLite database."""
     init_db()
     with db_session() as session:
-        return session.query(CreditRecord).all()
+        return session.query(CreditRecord).order_by(CreditRecord.priority_score.desc()).all()
 
 
 def log_pipeline_run_to_db(total_programs: int, new_this_run: int, last_new_program: str | None):
