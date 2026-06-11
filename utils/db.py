@@ -1,7 +1,7 @@
 import os
-from datetime import date
+from datetime import date, datetime
 from contextlib import contextmanager
-from sqlalchemy import Column, Integer, String, Date, create_engine
+from sqlalchemy import Column, Integer, String, Date, DateTime, create_engine
 from sqlalchemy.orm import sessionmaker, declarative_base
 from rich.console import Console
 
@@ -56,6 +56,16 @@ class CreditRecord(Base):
         return f"<CreditRecord(provider='{self.provider}', program_name='{self.program_name}')>"
 
 
+class PipelineRun(Base):
+    __tablename__ = "pipeline_runs"
+
+    id = Column(Integer, primary_key=True)
+    timestamp = Column(DateTime, default=datetime.utcnow)
+    total_programs = Column(Integer, nullable=False)
+    new_this_run = Column(Integer, nullable=False)
+    last_new_program = Column(String)
+
+
 DB_PATH = os.getenv("SQLITE_DB_PATH", "credits.db")
 DATABASE_URL = f"sqlite:///{DB_PATH}"
 
@@ -83,16 +93,17 @@ def db_session():
         session.close()
 
 
-def push_programs_to_db(programs: list[CreditProgram]):
-    """Upsert all scraped programs into the SQLite database."""
+def push_programs_to_db(programs: list[CreditProgram]) -> tuple[int, str | None]:
+    """Upsert all scraped programs into the SQLite database. Returns (inserted_count, last_inserted_program_str)."""
     init_db()
 
     if not programs:
         console.print("[yellow]SQLite: No programs to save[/yellow]")
-        return
+        return 0, None
 
     inserted_count = 0
     updated_count = 0
+    last_new_program = None
     incoming_keys = [p.dedup_key for p in programs]
 
     with db_session() as session:
@@ -137,10 +148,12 @@ def push_programs_to_db(programs: list[CreditProgram]):
                 )
                 session.add(new_record)
                 inserted_count += 1
+                last_new_program = f"{p.provider.strip()} {p.program_name.strip()} — {p.credit_amount.strip() if p.credit_amount else ''}"
 
     console.print(
         f"[bold green]✓ SQLite: {inserted_count} new rows inserted, {updated_count} updated[/bold green]"
     )
+    return inserted_count, last_new_program
 
 
 def get_all_programs_from_db() -> list[CreditRecord]:
@@ -148,3 +161,22 @@ def get_all_programs_from_db() -> list[CreditRecord]:
     init_db()
     with db_session() as session:
         return session.query(CreditRecord).all()
+
+
+def log_pipeline_run_to_db(total_programs: int, new_this_run: int, last_new_program: str | None):
+    """Log the summary statistics of a scraper pipeline run."""
+    init_db()
+    with db_session() as session:
+        run = PipelineRun(
+            total_programs=total_programs,
+            new_this_run=new_this_run,
+            last_new_program=last_new_program,
+        )
+        session.add(run)
+
+
+def get_latest_pipeline_run() -> PipelineRun | None:
+    """Retrieve the metadata of the last completed pipeline run."""
+    init_db()
+    with db_session() as session:
+        return session.query(PipelineRun).order_by(PipelineRun.id.desc()).first()

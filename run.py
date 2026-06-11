@@ -36,6 +36,8 @@ Examples:
     parser.add_argument("--json", action="store_true", help="Output results as JSON (implies --dry-run)")
     parser.add_argument("--schedule", action="store_true", help="Run on a recurring schedule")
     parser.add_argument("--interval", type=int, default=24, help="Schedule interval in hours (default: 24)")
+    parser.add_argument("--serve", action="store_true", help="runs scheduler + API server together")
+    parser.add_argument("--port", type=int, default=8000, help="custom port for API server (default: 8000)")
     args = parser.parse_args()
 
     if args.json:
@@ -52,7 +54,29 @@ Examples:
             import traceback
             traceback.print_exc()
 
-    if args.schedule:
+    if args.serve:
+        import threading
+        import uvicorn
+
+        console.print("[bold cyan]⚡ Starting API Server + Scraper Scheduler[/bold cyan]")
+
+        def scheduler_thread():
+            job()
+            schedule.every(args.interval).hours.do(job)
+            try:
+                while True:
+                    schedule.run_pending()
+                    time.sleep(60)
+            except Exception as e:
+                console.print(f"[bold red]Background scheduler crashed: {e}[/bold red]")
+
+        t = threading.Thread(target=scheduler_thread, daemon=True)
+        t.start()
+
+        # Run FastAPI/Uvicorn server blocking on main thread
+        uvicorn.run("api:app", host="0.0.0.0", port=args.port, log_level="info")
+
+    elif args.schedule:
         console.print(f"[bold cyan]Scheduler started — running every {args.interval} hours[/bold cyan]")
         console.print("[dim]Press Ctrl+C to stop[/dim]\n")
 
