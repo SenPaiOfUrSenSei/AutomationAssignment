@@ -37,6 +37,21 @@ class CreditRecord(Base):
     notes = Column(String)
     source_site = Column(String)
 
+    def to_row(self) -> list:
+        """Format the database record into the list structure Google Sheets expects."""
+        return [
+            self.provider,
+            self.program_name,
+            self.category,
+            self.credit_amount,
+            self.validity,
+            self.eligibility,
+            self.requires_vc,
+            self.apply_url,
+            self.notes,
+            self.source_site,
+        ]
+
     def __repr__(self) -> str:
         return f"<CreditRecord(provider='{self.provider}', program_name='{self.program_name}')>"
 
@@ -46,7 +61,7 @@ DATABASE_URL = f"sqlite:///{DB_PATH}"
 
 # check_same_thread=False is safe because we manage session per request/transaction
 engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
 
 
 def init_db():
@@ -126,3 +141,10 @@ def push_programs_to_db(programs: list[CreditProgram]):
     console.print(
         f"[bold green]✓ SQLite: {inserted_count} new rows inserted, {updated_count} updated[/bold green]"
     )
+
+
+def get_all_programs_from_db() -> list[CreditRecord]:
+    """Fetch all credit records from the SQLite database."""
+    init_db()
+    with db_session() as session:
+        return session.query(CreditRecord).all()

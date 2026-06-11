@@ -16,7 +16,7 @@ from scrapers.news_fetcher import fetch_all_news
 from sheets.sheets_manager import push_programs, push_news, log_run
 from utils.models import CreditProgram
 from utils.notifier import notify
-from utils.db import push_programs_to_db
+from utils.db import push_programs_to_db, get_all_programs_from_db
 
 console = Console()
 
@@ -90,10 +90,11 @@ def run_pipeline(dry_run: bool = False, json_output: bool = False) -> dict:
         console.print("\n[yellow]DRY RUN — skipping Google Sheets push[/yellow]")
         console.print(f"Would push {len(unique_programs)} programs + {len(news_items)} news items")
     else:
-        push_programs(unique_programs)
         push_programs_to_db(unique_programs)
+        db_programs = get_all_programs_from_db()
+        push_programs(db_programs)
         push_news(news_items)
-        log_run(len(unique_programs), 0, 0, len(news_items))
+        log_run(len(db_programs), 0, 0, len(news_items))
 
     # ── 6. Slack notification ────────────────────────────────────────────────
     if not dry_run:
