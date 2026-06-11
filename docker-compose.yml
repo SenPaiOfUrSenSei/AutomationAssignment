@@ -4,8 +4,11 @@ services:
   scraper:
     build: .
     env_file: .env
+    ports:
+      - "8000:8000"
     volumes:
       - ./credentials.json:/app/credentials.json:ro
       - ./logs:/app/logs
+      - ./credits.db:/app/credits.db
     restart: unless-stopped
-    command: python run.py --schedule --interval 24
+    command: python run.py --serve
