@@ -152,7 +152,7 @@ The script synchronizes 11 columns in the **Credits Tracker** tab:
 6. Validity
 7. Eligibility
 8. Requires VC?
-9. Apply URL
+9. Apply URL 
 10. Notes
 11. Source Site
 
@@ -169,4 +169,9 @@ The script synchronizes 11 columns in the **Credits Tracker** tab:
 | `NEWS_API_KEY` | Optional | Free key from newsapi.org |
 | `SLACK_WEBHOOK_URL` | Optional | Slack incoming webhook for notifications |
 | `REQUEST_DELAY_SECONDS` | Optional | Delay between HTTP scraping requests (default: 2) |
-| `MAX_RETRIES` | Optional | HTTP request retry limit (default: 3) |
+| `SMTP_HOST` | ✅ Yes | SMTP host URL; i.e. smtp.gmail.com |
+| `SMTP_PORT` | ✅ Yes | Port to host the SMTP (587 being the most common and preffered) |
+| `SMTP_USER` | ✅ Yes | Your email ID under which you made the app for SMTP |
+| `SMTP_PASSWORD` | ✅ Yes | Password from App Passwords in your google account settings... or any other|
+| `SMTP_FROM_EMAIL` | ✅ Yes | Email you want to send from |
+| `SMTP_TO_EMAIL` | ✅ Yes | Email you want to send to |
